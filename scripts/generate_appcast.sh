@@ -46,6 +46,8 @@ fi
 # relative -o path writes elsewhere and can cause the generated feed to be
 # overwritten by the previous copy.
 "$SPARKLE_TOOL" \
+  --account com.fizzsoftware.AntiAway \
+  --maximum-deltas 0 \
   --download-url-prefix "$DOWNLOAD_URL_PREFIX" \
   --link "https://github.com/Andrescmm/anti-away" \
   --embed-release-notes \

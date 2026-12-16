@@ -44,7 +44,7 @@ The project is already configured with:
 - Developer ID signing for Fizz Software S.A.C.
 - Hardened Runtime.
 - The `AntiAwayNotary` Keychain profile for Apple notarization.
-- The private Sparkle EdDSA key in the login Keychain under the `ed25519`
+- The private Sparkle EdDSA key in the login Keychain under the `com.fizzsoftware.AntiAway`
   account.
 
 The update feed is:
@@ -55,6 +55,12 @@ https://raw.githubusercontent.com/Andrescmm/anti-away/main/appcast.xml
 
 The private EdDSA key must never be committed. Keep a secure backup outside
 the repository. The application only contains the corresponding public key.
+
+Version 1.2.2 rotates the Sparkle key. The appcast script publishes full DMGs
+so older clients can verify the Developer ID signature using the same Apple
+team before validating the new EdDSA signature. Keep the full DMG available.
+Before signing, compare `generate_keys --account com.fizzsoftware.AntiAway -p`
+with `SUPublicEDKey` in the exported app.
 
 ## Version numbers
 

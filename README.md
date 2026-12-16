@@ -146,9 +146,10 @@ versions can update in place as long as the bundle identifier and signing
 identity remain stable.
 
 The private EdDSA key was created by Sparkle and is stored in the developer's
-login Keychain under the `ed25519` account. It must never be committed. Back it
-up securely outside this repository using Sparkle's `generate_keys -x` option;
-losing it complicates signing future updates.
+login Keychain under the `com.fizzsoftware.AntiAway` account as of 1.2.2.
+It must never be committed. Keep an encrypted backup outside the repository.
+Select this account with `--account com.fizzsoftware.AntiAway` when using
+Sparkle's `generate_keys` tool.
 
 ### Publish an update
 

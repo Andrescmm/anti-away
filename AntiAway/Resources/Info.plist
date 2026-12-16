@@ -35,7 +35,7 @@
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/Andrescmm/anti-away/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>Ag1UFZiDtzaqW1FS+lVHBmEjgu6QDT2tE4OL7NMhb9E=</string>
+	<string>jfPPNRbTzmr4hFEFMH87AXLdTktkcbgnnRq7MXuvSWI=</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
 	<key>SUVerifyUpdateBeforeExtraction</key>
