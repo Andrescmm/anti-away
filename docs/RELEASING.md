@@ -61,21 +61,21 @@ the repository. The application only contains the corresponding public key.
 Every release must increment both target settings:
 
 ```text
-MARKETING_VERSION = 1.2.1
-CURRENT_PROJECT_VERSION = 7
+MARKETING_VERSION = 1.2.2
+CURRENT_PROJECT_VERSION = 8
 ```
 
 - `MARKETING_VERSION` is the user-facing version.
 - `CURRENT_PROJECT_VERSION` is the monotonically increasing build number that
   Sparkle uses to decide whether an update is newer.
 
-Never reuse a build number. For example, after `1.2.0 (6)`, use at least
-`1.2.1 (7)`.
+Never reuse a build number. For example, after `1.2.1 (7)`, use at least
+`1.2.2 (8)`.
 
 ## Release checklist
 
 Run the following steps from the `anti-away` repository root. The commands use
-`1.2.1` and build `7` as an example; replace the version for the actual
+`1.2.2` and build `8` as an example; replace the version for the actual
 release.
 
 ### 1. Finish and test the source release
@@ -87,7 +87,7 @@ release.
 
 ```sh
 git add AntiAway.xcodeproj AntiAway AntiAwayTests README.md docs
-git commit -m "Prepare AntiAway 1.2.1"
+git commit -m "Prepare AntiAway 1.2.2"
 git push origin main
 ```
 
@@ -105,7 +105,7 @@ xcodebuild \
   -scheme AntiAway \
   -configuration Release \
   -destination 'generic/platform=macOS' \
-  -archivePath build/AntiAway-1.2.1.xcarchive \
+  -archivePath build/AntiAway-1.2.2.xcarchive \
   archive \
   DEVELOPMENT_TEAM=9XV8H38HB4 \
   CODE_SIGN_STYLE=Manual \
@@ -120,15 +120,15 @@ The archive must end with `** ARCHIVE SUCCEEDED **`.
 ```sh
 xcodebuild \
   -exportArchive \
-  -archivePath build/AntiAway-1.2.1.xcarchive \
-  -exportPath build/export-1.2.1 \
+  -archivePath build/AntiAway-1.2.2.xcarchive \
+  -exportPath build/export-1.2.2 \
   -exportOptionsPlist ExportOptions.plist
 ```
 
 The exported application is:
 
 ```text
-build/export-1.2.1/AntiAway.app
+build/export-1.2.2/AntiAway.app
 ```
 
 Validate its version, signature, and Sparkle runpath:
@@ -136,16 +136,16 @@ Validate its version, signature, and Sparkle runpath:
 ```sh
 /usr/libexec/PlistBuddy \
   -c 'Print :CFBundleShortVersionString' \
-  build/export-1.2.1/AntiAway.app/Contents/Info.plist
+  build/export-1.2.2/AntiAway.app/Contents/Info.plist
 
 /usr/libexec/PlistBuddy \
   -c 'Print :CFBundleVersion' \
-  build/export-1.2.1/AntiAway.app/Contents/Info.plist
+  build/export-1.2.2/AntiAway.app/Contents/Info.plist
 
 codesign --verify --deep --strict --verbose=2 \
-  build/export-1.2.1/AntiAway.app
+  build/export-1.2.2/AntiAway.app
 
-otool -l build/export-1.2.1/AntiAway.app/Contents/MacOS/AntiAway \
+otool -l build/export-1.2.2/AntiAway.app/Contents/MacOS/AntiAway \
   | grep -A2 LC_RPATH
 ```
 
@@ -156,11 +156,11 @@ without that runpath.
 
 ```sh
 ditto -c -k --keepParent \
-  build/export-1.2.1/AntiAway.app \
-  build/AntiAway-1.2.1.zip
+  build/export-1.2.2/AntiAway.app \
+  build/AntiAway-1.2.2.zip
 
 xcrun notarytool submit \
-  build/AntiAway-1.2.1.zip \
+  build/AntiAway-1.2.2.zip \
   --keychain-profile AntiAwayNotary \
   --wait
 ```
@@ -168,8 +168,8 @@ xcrun notarytool submit \
 Continue only when Apple returns `status: Accepted`.
 
 ```sh
-xcrun stapler staple build/export-1.2.1/AntiAway.app
-xcrun stapler validate build/export-1.2.1/AntiAway.app
+xcrun stapler staple build/export-1.2.2/AntiAway.app
+xcrun stapler validate build/export-1.2.2/AntiAway.app
 ```
 
 ### 5. Create and notarize the DMG
@@ -179,29 +179,34 @@ and signs the DMG, submits the exact DMG to Apple, and staples the accepted
 ticket.
 
 ```sh
+SIGNING_IDENTITY='Developer ID Application: Fizz Software S.A.C (9XV8H38HB4)' \
 NOTARY_PROFILE=AntiAwayNotary \
 ./scripts/package_dmg.sh \
-  build/export-1.2.1/AntiAway.app \
-  build/AntiAway-1.2.1.dmg
+  build/export-1.2.2/AntiAway.app \
+  build/AntiAway-1.2.2.dmg
 ```
 
-Validate the final artifact:
+The signing identity above overrides the older certificate fingerprint in
+the packaging script. If several certificates match, set `SIGNING_IDENTITY`
+to the fingerprint of the valid Developer ID used for the app.
+
+Validate the final artifact as follows.
 
 ```sh
-xcrun stapler validate build/AntiAway-1.2.1.dmg
+xcrun stapler validate build/AntiAway-1.2.2.dmg
 spctl -a -t open --context context:primary-signature \
-  -v build/AntiAway-1.2.1.dmg
-shasum -a 256 build/AntiAway-1.2.1.dmg
+  -v build/AntiAway-1.2.2.dmg
+shasum -a 256 build/AntiAway-1.2.2.dmg
 ```
 
 Gatekeeper must report `accepted` and `source=Notarized Developer ID`.
 
 ### 6. Write release notes
 
-Create a Markdown file that describes user-visible changes:
+Copy the [release notes](release-notes/AntiAway-1.2.2.md) into the build folder.
 
-```text
-build/AntiAway-1.2.1.md
+```sh
+cp docs/release-notes/AntiAway-1.2.2.md build/AntiAway-1.2.2.md
 ```
 
 Sparkle embeds these notes in the appcast and GitHub uses the same file for
@@ -211,14 +216,14 @@ the Release page.
 
 ```sh
 ./scripts/generate_appcast.sh \
-  1.2.1 \
-  build/AntiAway-1.2.1.dmg \
-  build/AntiAway-1.2.1.md
+  1.2.2 \
+  build/AntiAway-1.2.2.dmg \
+  build/AntiAway-1.2.2.md
 ```
 
 This script:
 
-1. Copies the DMG to `build/sparkle-updates/AntiAway-1.2.1.dmg`.
+1. Copies the DMG to `build/sparkle-updates/AntiAway-1.2.2.dmg`.
 2. Reads the private EdDSA key from Keychain.
 3. Signs the update for Sparkle.
 4. Detects version, build, architectures, and minimum macOS version.
@@ -238,22 +243,22 @@ gh auth status
 Create the release and upload the versioned update archive:
 
 ```sh
-gh release create v1.2.1 \
-  build/sparkle-updates/AntiAway-1.2.1.dmg \
+gh release create v1.2.2 \
+  build/sparkle-updates/AntiAway-1.2.2.dmg \
   --repo Andrescmm/anti-away \
-  --title "AntiAway 1.2.1" \
-  --notes-file build/AntiAway-1.2.1.md
+  --title "AntiAway 1.2.2" \
+  --notes-file build/AntiAway-1.2.2.md
 ```
 
 Verify the release and download URL:
 
 ```sh
-gh release view v1.2.1 \
+gh release view v1.2.2 \
   --repo Andrescmm/anti-away \
   --json url,tagName,isDraft,isPrerelease,assets
 
 curl -fIL \
-  https://github.com/Andrescmm/anti-away/releases/download/v1.2.1/AntiAway-1.2.1.dmg
+  https://github.com/Andrescmm/anti-away/releases/download/v1.2.2/AntiAway-1.2.2.dmg
 ```
 
 The URL must eventually return HTTP 200 after GitHub's redirect.
@@ -264,7 +269,7 @@ Only after the release asset is publicly downloadable:
 
 ```sh
 git add appcast.xml
-git commit -m "Publish AntiAway 1.2.1 update"
+git commit -m "Publish AntiAway 1.2.2 update"
 git push origin main
 ```
 
@@ -272,8 +277,8 @@ Verify the public feed:
 
 ```sh
 curl -fsSL \
-  'https://raw.githubusercontent.com/Andrescmm/anti-away/main/appcast.xml?release=1.2.1' \
-  | grep -E '1.2.1|sparkle:version|enclosure|edSignature'
+  'https://raw.githubusercontent.com/Andrescmm/anti-away/main/appcast.xml?release=1.2.2' \
+  | grep -E '1.2.2|sparkle:version|enclosure|edSignature'
 ```
 
 Publishing the appcast is the activation point. Existing installations can
@@ -300,7 +305,7 @@ Copy the exact notarized DMG without renaming the public route:
 
 ```sh
 cp \
-  /Users/andres/Documents/anti-away/build/AntiAway-1.2.1.dmg \
+  /Users/andres/Documents/anti-away/build/AntiAway-1.2.2.dmg \
   /Users/andres/Documents/anti-away-landing/public/downloads/AntiAway.dmg
 ```
 
@@ -309,7 +314,7 @@ that the two DMGs are identical:
 
 ```sh
 shasum -a 256 \
-  /Users/andres/Documents/anti-away/build/AntiAway-1.2.1.dmg \
+  /Users/andres/Documents/anti-away/build/AntiAway-1.2.2.dmg \
   /Users/andres/Documents/anti-away-landing/public/downloads/AntiAway.dmg
 ```
 
@@ -319,7 +324,7 @@ Run the landing tests and publish it:
 cd /Users/andres/Documents/anti-away-landing
 npm test
 git add app/page.tsx public/downloads/AntiAway.dmg
-git commit -m "Publish AntiAway 1.2.1 download"
+git commit -m "Publish AntiAway 1.2.2 download"
 git push origin main
 ```
 

@@ -4,6 +4,11 @@ import AppKit
 
 @MainActor
 final class AppState: ObservableObject {
+    private enum AppError {
+        case accessibility
+        case other(String)
+    }
+
     private enum Key {
         static let isEnabled = "isEnabled"
         static let interval = "activityInterval"
@@ -39,14 +44,31 @@ final class AppState: ObservableObject {
         }
     }
     @Published var isOnboardingPresented: Bool
-    @Published private(set) var accessibilityGranted: Bool
+    @Published private(set) var accessibilityGranted: Bool {
+        didSet {
+            if accessibilityGranted, case .accessibility = currentError {
+                currentError = nil
+            }
+        }
+    }
     @Published private(set) var loginItemEnabled: Bool
     @Published private(set) var lastActivityDate: Date?
     @Published private(set) var scheduleEnabled: Bool
     @Published private(set) var scheduleStartMinutes: Int
     @Published private(set) var scheduleEndMinutes: Int
     @Published private(set) var isScheduledNow: Bool
-    @Published var errorMessage: String?
+    @Published private var currentError: AppError?
+
+    var errorMessage: String? {
+        switch currentError {
+        case .accessibility:
+            "Allow AntiAway in System Settings › Privacy & Security › Accessibility. AntiAway will keep checking and start automatically when enabled. If access is still required, quit and relaunch this copy of the app."
+        case .other(let message):
+            message
+        case nil:
+            nil
+        }
+    }
 
     init(
         defaults: UserDefaults = .standard,
@@ -113,7 +135,7 @@ final class AppState: ObservableObject {
     }
 
     func setScheduleEnabled(_ enabled: Bool) {
-        errorMessage = nil
+        currentError = nil
         scheduleEnabled = enabled
         defaults.set(enabled, forKey: Key.scheduleEnabled)
 
@@ -163,18 +185,18 @@ final class AppState: ObservableObject {
     }
 
     func setLoginItemEnabled(_ enabled: Bool) {
-        errorMessage = nil
+        currentError = nil
         do {
             try loginItemService.setEnabled(enabled)
             loginItemEnabled = loginItemService.isEnabled()
         } catch {
             loginItemEnabled = loginItemService.isEnabled()
-            errorMessage = "Could not update launch at login: \(error.localizedDescription)"
+            currentError = .other("Could not update launch at login: \(error.localizedDescription)")
         }
     }
 
     func dismissError() {
-        errorMessage = nil
+        currentError = nil
     }
 
     func completeOnboarding() {
@@ -219,7 +241,7 @@ final class AppState: ObservableObject {
         accessibilityGranted = false
         schedulePermissionPolling()
         if requestPermission {
-            errorMessage = "Allow the current AntiAway app in System Settings › Privacy & Security › Accessibility. Return here; AntiAway will keep checking and start automatically. If it still shows required, quit and relaunch this same app build."
+            currentError = .accessibility
         }
     }
 
@@ -251,9 +273,9 @@ final class AppState: ObservableObject {
     private func observeScheduleEnvironmentChanges() {
         let defaultCenter = NotificationCenter.default
         let publishers = [
-            defaultCenter.publisher(for: Notification.Name("NSSystemClockDidChangeNotification")),
-            defaultCenter.publisher(for: Notification.Name("NSSystemTimeZoneDidChangeNotification")),
-            defaultCenter.publisher(for: Notification.Name("NSCalendarDayChangedNotification")),
+            defaultCenter.publisher(for: .NSSystemClockDidChange),
+            defaultCenter.publisher(for: .NSSystemTimeZoneDidChange),
+            defaultCenter.publisher(for: .NSCalendarDayChanged),
             defaultCenter.publisher(for: NSApplication.didFinishLaunchingNotification),
             NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
         ]
@@ -292,21 +314,36 @@ final class AppState: ObservableObject {
 
     private func startActivity() {
         guard shouldEnableWhenPermitted, !isEnabled else { return }
-        isEnabled = true
+        postActivity()
+    }
+
+    private func postActivity() {
+        // A timer or permission callback can run before the pending end boundary.
+        let now = nowProvider()
+        if scheduleEnabled && !dailySchedule.contains(now) {
+            evaluateSchedule(at: now, requestPermission: false)
+            return
+        }
+
         do {
             try simulator.postActivity()
-            lastActivityDate = nowProvider()
-            stopPermissionPolling()
-            scheduleTimer()
+            lastActivityDate = now
+            if !isEnabled {
+                isEnabled = true
+                stopPermissionPolling()
+                scheduleTimer()
+            }
         } catch {
-            isEnabled = false
-            timer?.invalidate()
-            timer = nil
+            stopActivity()
             accessibilityGranted = simulator.hasAccessibilityPermission()
             if shouldEnableWhenPermitted && !accessibilityGranted {
                 schedulePermissionPolling()
             }
-            errorMessage = error.localizedDescription
+            if case ActivitySimulationError.accessibilityDenied = error {
+                currentError = .accessibility
+            } else {
+                currentError = .other(error.localizedDescription)
+            }
         }
     }
 
@@ -321,18 +358,7 @@ final class AppState: ObservableObject {
     /// timer alone is not sufficient to guarantee that no final event posts.
     func handleActivityTimerFired() {
         guard shouldEnableWhenPermitted, isEnabled else { return }
-
-        do {
-            try simulator.postActivity()
-            lastActivityDate = nowProvider()
-        } catch {
-            stopActivity()
-            accessibilityGranted = simulator.hasAccessibilityPermission()
-            if shouldEnableWhenPermitted && !accessibilityGranted {
-                schedulePermissionPolling()
-            }
-            errorMessage = error.localizedDescription
-        }
+        postActivity()
     }
 
     private func schedulePermissionPolling() {

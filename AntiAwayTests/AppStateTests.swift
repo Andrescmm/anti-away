@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import AntiAway
 
@@ -39,6 +40,97 @@ final class AppStateTests: XCTestCase {
 
         XCTAssertFalse(state.isEnabled)
         XCTAssertEqual(recorder.postCount, 0, "Granting permission later must not reactivate an app the user switched off")
+    }
+
+    @MainActor
+    func testPermissionGrantClearsWarningAndStartsActivityOnce() {
+        let recorder = ActivityRecorder(hasPermission: false)
+        let state = AppState(defaults: makeDefaults(), simulator: recorder)
+        state.setEnabled(true)
+        XCTAssertNotNil(state.errorMessage)
+
+        recorder.hasPermission = true
+        state.refreshPermission()
+        state.refreshPermission()
+
+        XCTAssertNil(state.errorMessage)
+        XCTAssertTrue(state.isEnabled)
+        XCTAssertEqual(recorder.postCount, 1)
+        state.setEnabled(false)
+    }
+
+    @MainActor
+    func testRestoringRevokedPermissionClearsTimerError() {
+        let recorder = ActivityRecorder(hasPermission: true)
+        let state = AppState(defaults: makeDefaults(), simulator: recorder)
+        state.setEnabled(true)
+        recorder.hasPermission = false
+        state.handleActivityTimerFired()
+        XCTAssertFalse(state.isEnabled)
+        XCTAssertNotNil(state.errorMessage)
+
+        recorder.hasPermission = true
+        state.refreshPermission()
+
+        XCTAssertTrue(state.isEnabled)
+        XCTAssertNil(state.errorMessage)
+        XCTAssertEqual(recorder.postCount, 2)
+        state.setEnabled(false)
+    }
+
+    @MainActor
+    func testPermissionRefreshPreservesEventCreationError() {
+        let recorder = ActivityRecorder(hasPermission: true)
+        recorder.postError = .eventCreationFailed
+        let state = AppState(defaults: makeDefaults(), simulator: recorder)
+        state.setEnabled(true)
+        recorder.postError = nil
+        state.refreshPermission()
+
+        XCTAssertEqual(state.errorMessage, ActivitySimulationError.eventCreationFailed.localizedDescription)
+        state.setEnabled(false)
+    }
+
+    @MainActor
+    func testQueuedTimerAtScheduleEndStopsBeforeBoundaryCallback() {
+        let recorder = ActivityRecorder(hasPermission: true)
+        let scheduler = ScheduleBoundarySchedulerSpy()
+        let day = Date.now
+        var now = date(on: day, hour: 16, minute: 59)
+        let state = AppState(defaults: makeDefaults(), simulator: recorder, nowProvider: { now },
+                             scheduleBoundaryScheduler: scheduler)
+        state.setScheduleEnabled(true)
+        XCTAssertEqual(recorder.postCount, 1)
+
+        now = date(on: day, hour: 17)
+        state.handleActivityTimerFired()
+
+        XCTAssertEqual(recorder.postCount, 1)
+        XCTAssertFalse(state.isEnabled)
+        XCTAssertFalse(state.isScheduledNow)
+        XCTAssertGreaterThan(scheduler.scheduledDelay ?? 0, 60 * 60)
+    }
+
+    @MainActor
+    func testLatePermissionGrantCannotStartActivityOutsideOvernightSchedule() {
+        let recorder = ActivityRecorder(hasPermission: false)
+        let day = Date.now
+        var now = date(on: day, hour: 5, minute: 59)
+        let state = AppState(defaults: makeDefaults(), simulator: recorder, nowProvider: { now },
+                             scheduleBoundaryScheduler: ScheduleBoundarySchedulerSpy())
+        state.setScheduleStartTime(date(on: day, hour: 22))
+        state.setScheduleEndTime(date(on: day, hour: 6))
+        state.setScheduleEnabled(true)
+        XCTAssertTrue(state.isScheduledNow)
+
+        now = date(on: day, hour: 6)
+        recorder.hasPermission = true
+        state.refreshPermission()
+
+        XCTAssertEqual(recorder.postCount, 0)
+        XCTAssertFalse(state.isEnabled)
+        XCTAssertFalse(state.isScheduledNow)
+        XCTAssertNil(state.errorMessage)
     }
 
     @MainActor
@@ -108,6 +200,16 @@ final class AppStateTests: XCTestCase {
 
     @MainActor
     func testSystemClockChangeReevaluatesScheduleWithoutOpeningMenu() async {
+        await checkScheduleChange(on: .NSSystemClockDidChange)
+    }
+
+    @MainActor
+    func testSystemTimeZoneChangeReevaluatesScheduleWithoutOpeningMenu() async {
+        await checkScheduleChange(on: .NSSystemTimeZoneDidChange)
+    }
+
+    @MainActor
+    private func checkScheduleChange(on notification: Notification.Name) async {
         let defaults = makeDefaults()
         let recorder = ActivityRecorder(hasPermission: true)
         let scheduler = ScheduleBoundarySchedulerSpy()
@@ -126,12 +228,11 @@ final class AppStateTests: XCTestCase {
         XCTAssertTrue(state.isEnabled)
 
         now = date(on: scheduledDay, hour: 18)
-        NotificationCenter.default.post(
-            name: Notification.Name("NSSystemClockDidChangeNotification"),
-            object: nil
-        )
-        await Task.yield()
-        await Task.yield()
+        let stopped = expectation(description: "Schedule stops on \(notification.rawValue)")
+        let observation = state.$isEnabled.first(where: { !$0 }).sink { _ in stopped.fulfill() }
+        NotificationCenter.default.post(name: notification, object: nil)
+        await fulfillment(of: [stopped], timeout: 1)
+        observation.cancel()
 
         XCTAssertFalse(state.isEnabled)
         XCTAssertFalse(state.isScheduledNow)
@@ -214,6 +315,7 @@ final class UpdateConfigurationTests: XCTestCase {
 
 private final class ActivityRecorder: @unchecked Sendable, ActivityPosting {
     var hasPermission: Bool
+    var postError: ActivitySimulationError?
     private(set) var postCount = 0
 
     init(hasPermission: Bool) {
@@ -229,6 +331,8 @@ private final class ActivityRecorder: @unchecked Sendable, ActivityPosting {
     }
 
     func postActivity() throws {
+        guard hasPermission else { throw ActivitySimulationError.accessibilityDenied }
+        if let postError { throw postError }
         postCount += 1
     }
 }
