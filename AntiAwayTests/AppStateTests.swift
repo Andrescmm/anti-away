@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import XCTest
 @testable import AntiAway
@@ -196,6 +197,73 @@ final class AppStateTests: XCTestCase {
         XCTAssertFalse(state.isScheduledNow)
         XCTAssertEqual(recorder.postCount, 1, "Stopping at the boundary must not post another signal")
         XCTAssertNotNil(scheduler.scheduledAction, "The next day's start must be scheduled")
+    }
+
+    @MainActor
+    func testBackgroundDayChangeStopsActivityAtMidnight() async {
+        let recorder = ActivityRecorder(hasPermission: true)
+        let scheduler = ScheduleBoundarySchedulerSpy()
+        let day = Date.now
+        var now = date(on: day, hour: 23, minute: 59)
+        let state = AppState(
+            defaults: makeDefaults(),
+            simulator: recorder,
+            nowProvider: { now },
+            scheduleBoundaryScheduler: scheduler
+        )
+        state.setScheduleEndTime(date(on: day, hour: 0))
+        state.setScheduleEnabled(true)
+        XCTAssertTrue(state.isEnabled)
+
+        now = Calendar.autoupdatingCurrent.date(byAdding: .minute, value: 1, to: now)!
+        let stopped = expectation(description: "Day change stops activity at midnight")
+        let observation = state.$isEnabled.first(where: { !$0 }).sink { _ in stopped.fulfill() }
+        await Task.detached {
+            dispatchPrecondition(condition: .notOnQueue(.main))
+            NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        }.value
+        await fulfillment(of: [stopped], timeout: 2)
+        observation.cancel()
+
+        XCTAssertFalse(state.isScheduledNow)
+        XCTAssertEqual(recorder.postCount, 1)
+        XCTAssertNotNil(scheduler.scheduledAction)
+    }
+
+    @MainActor
+    func testWakeAtNineAfterSleepingSinceOneStartsActivityWithoutOpeningMenu() async {
+        let recorder = ActivityRecorder(hasPermission: true)
+        let scheduler = ScheduleBoundarySchedulerSpy()
+        let day = Date.now
+        var now = date(on: day, hour: 1)
+        let state = AppState(
+            defaults: makeDefaults(),
+            simulator: recorder,
+            nowProvider: { now },
+            scheduleBoundaryScheduler: scheduler
+        )
+        state.setScheduleEndTime(date(on: day, hour: 17, minute: 30))
+        state.setScheduleEnabled(true)
+        XCTAssertFalse(state.isEnabled)
+        XCTAssertEqual(recorder.postCount, 0)
+
+        now = date(on: day, hour: 9)
+        let started = expectation(description: "Wake starts the scheduled window")
+        let observation = state.$isEnabled.first(where: { $0 }).sink { _ in started.fulfill() }
+        let center = NSWorkspace.shared.notificationCenter
+        let wake = NSWorkspace.didWakeNotification
+        await Task.detached {
+            center.post(name: wake, object: nil)
+        }.value
+        await fulfillment(of: [started], timeout: 2)
+        observation.cancel()
+
+        XCTAssertTrue(state.isScheduledNow)
+        XCTAssertEqual(recorder.postCount, 1)
+        XCTAssertEqual(state.lastActivityDate, now)
+        let end = date(on: day, hour: 17, minute: 30)
+        XCTAssertEqual(scheduler.scheduledDelay ?? 0, end.timeIntervalSince(now) + 0.5, accuracy: 1)
+        state.setScheduleEnabled(false)
     }
 
     @MainActor

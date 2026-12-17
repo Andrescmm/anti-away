@@ -281,7 +281,9 @@ final class AppState: ObservableObject {
         ]
 
         Publishers.MergeMany(publishers)
-            .sink { [weak self] _ in
+            // Midnight notifications can arrive on a background queue. Keep
+            // the subscriber nonisolated until the explicit MainActor hop.
+            .sink { @Sendable [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.handleScheduleEnvironmentChanged()
                 }
