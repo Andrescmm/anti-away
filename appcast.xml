@@ -6,6 +6,23 @@
         <description>Signed update feed for AntiAway.</description>
         <language>en</language>
         <item>
+            <title>1.2.2</title>
+            <pubDate>Wed, 16 Dec 2026 19:29:24 -0500</pubDate>
+            <link>https://github.com/Andrescmm/anti-away</link>
+            <sparkle:version>8</sparkle:version>
+            <sparkle:shortVersionString>1.2.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# AntiAway 1.2.2
+
+## What’s fixed
+
+- AntiAway now follows the new local time when your Mac changes time zones, even with the menu closed.
+- Activity stops at the scheduled end time. A pending timer or a late Accessibility approval can no longer send an extra signal outside the schedule.
+- The Accessibility warning disappears when you grant or restore permission. Other error messages stay visible.
+]]></description>
+            <enclosure url="https://github.com/Andrescmm/anti-away/releases/download/v1.2.2/AntiAway-1.2.2.dmg" length="2972750" type="application/octet-stream" sparkle:edSignature="xVDaGc3Q4RVzLpzZZJXWGNyj8tWvlvs13M2fOJ+n5ttLhQFMAA54Zi5sDkiZFHz2Bb6DcfwUhTvUQxI4op/0Dg=="/>
+        </item>
+        <item>
             <title>1.2.1</title>
             <pubDate>Thu, 05 Nov 2026 16:44:08 -0500</pubDate>
             <link>https://github.com/Andrescmm/anti-away</link>
