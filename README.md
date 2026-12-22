@@ -153,26 +153,24 @@ Sparkle's `generate_keys` tool.
 
 ### Publish an update
 
-1. Increment `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in the target.
-2. Archive, export with Developer ID, notarize, and create the stapled DMG as
-   described below.
-3. Write optional Markdown release notes, for example
-   `build/AntiAway-1.2.0.md`.
-4. Generate the signed appcast entry:
+Increment the version and build, commit the release notes under
+`docs/release-notes/AntiAway-X.Y.Z.md`, and push the release sources to
+`main`. Follow the [release guide](docs/RELEASING.md) to produce the signed,
+notarized and stapled `build/AntiAway-X.Y.Z.dmg`. On the signing Mac, run
+the following command with the new version.
 
 ```sh
-./scripts/generate_appcast.sh 1.2.0 \
-  build/AntiAway.dmg build/AntiAway-1.2.0.md
+./scripts/publish_release.sh X.Y.Z
 ```
 
-5. Create GitHub release `v1.2.0` and upload the generated
-   `build/sparkle-updates/AntiAway-1.2.0.dmg`.
-6. Commit and push the updated `appcast.xml` only after the release asset is
-   available. Existing installations will then discover the release.
+The script uses Sparkle's local Keychain account and uploads the DMG and
+its public `.dmg.sig` signature to the same GitHub release. Add `--check`
+to run the local checks without publishing.
 
-Always keep old appcast entries and release assets available so older clients
-retain a valid upgrade path. Test from an older notarized build before making
-the feed public.
+[Sync Sparkle](https://github.com/Andrescmm/anti-away/actions/workflows/sparkle.yml)
+verifies the public download and updates `appcast.xml` on `main` for the
+latest stable release. The website updates independently. Keep previous
+release assets available for older clients.
 
 ## Create a signed `.app`
 

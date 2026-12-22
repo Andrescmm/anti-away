@@ -15,9 +15,9 @@ Apple notarizes the app
     ↓
 Signed and notarized DMG
     ↓
-GitHub Release hosts the DMG
+GitHub Release hosts the DMG and its Sparkle signature
     ↓
-appcast.xml announces the release
+GitHub Actions verifies the release and updates appcast.xml
     ↓
 Sparkle verifies and installs the update
 
@@ -88,7 +88,7 @@ release.
 
 1. Update `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in the AntiAway
    target.
-2. Run the unit tests.
+2. Add the Markdown notes in `docs/release-notes/AntiAway-X.Y.Z.md` and run the tests.
 3. Commit and push the source before building the release.
 
 ```sh
@@ -207,97 +207,74 @@ shasum -a 256 build/AntiAway-1.2.2.dmg
 
 Gatekeeper must report `accepted` and `source=Notarized Developer ID`.
 
-### 6. Write release notes
+### 6. Check the release on the signing Mac
 
-Copy the [release notes](release-notes/AntiAway-1.2.2.md) into the build folder.
+Use the version of the new build in place of `X.Y.Z`. The publisher expects
+`build/AntiAway-X.Y.Z.dmg` and the committed release notes from step 1.
+It requires Xcode, Python 3.9+, GitHub CLI and Sparkle's `sign_update`.
+Set `SPARKLE_SIGN_UPDATE` to the path of that binary if it is outside the
+AntiAway DerivedData or `build/ReleaseDerivedData` directories.
 
-```sh
-cp docs/release-notes/AntiAway-1.2.2.md build/AntiAway-1.2.2.md
-```
-
-Sparkle embeds these notes in the appcast and GitHub uses the same file for
-the Release page.
-
-### 7. Generate the signed Sparkle appcast
+The following preflight is optional. Publishing runs the same checks.
 
 ```sh
-./scripts/generate_appcast.sh \
-  1.2.2 \
-  build/AntiAway-1.2.2.dmg \
-  build/AntiAway-1.2.2.md
+./scripts/publish_release.sh X.Y.Z --check
 ```
 
-This script:
+The script signs the final stapled DMG with the local Sparkle account and
+writes `build/AntiAway-X.Y.Z.dmg.sig`. This detached signature is public.
+The private key stays in Keychain. Test the release on macOS before publishing.
 
-1. Copies the DMG to `build/sparkle-updates/AntiAway-1.2.2.dmg`.
-2. Reads the private EdDSA key from Keychain.
-3. Signs the update for Sparkle.
-4. Detects version, build, architectures, and minimum macOS version.
-5. Embeds the release notes.
-6. Updates the local `appcast.xml`.
+### 7. Publish the stable release
 
-At this point, do **not** commit `appcast.xml` yet.
-
-### 8. Publish the GitHub Release first
-
-Confirm GitHub CLI authentication:
+Use a clean checkout that matches the tip of `main` on GitHub.
 
 ```sh
 gh auth status
+./scripts/publish_release.sh X.Y.Z
 ```
 
-Create the release and upload the versioned update archive:
+The script publishes the DMG and signature together as `vX.Y.Z`, marks
+the release **Latest**, and uses the committed Markdown notes. When using
+the GitHub UI, attach both files to a draft before publishing. A DMG alone
+cannot activate a new Sparkle update.
+
+### 8. Check the automatic Sparkle update
+
+The [Sync Sparkle workflow](https://github.com/Andrescmm/anti-away/actions/workflows/sparkle.yml)
+runs on publication. It checks the latest stable tag, download URLs, lengths
+and SHA-256 digests. It verifies the Sparkle signature before mounting the DMG
+read-only, checks the notarization ticket and code signature, and reads the
+version, build and minimum macOS version from the app.
+
+The workflow checks the bundle identifier, team, feed URL and public key.
+Both the version and build must increase. Only after verification does the
+workflow commit `appcast.xml` to `main`, retaining the five newest entries.
+A repeat run for an identical release leaves the feed unchanged.
 
 ```sh
-gh release create v1.2.2 \
-  build/sparkle-updates/AntiAway-1.2.2.dmg \
-  --repo Andrescmm/anti-away \
-  --title "AntiAway 1.2.2" \
-  --notes-file build/AntiAway-1.2.2.md
+gh run list --workflow sparkle.yml --limit 3
+curl -fsSL https://raw.githubusercontent.com/Andrescmm/anti-away/main/appcast.xml \
+  | grep -E 'shortVersionString|sparkle:version|enclosure' | head -3
 ```
 
-Verify the release and download URL:
+Check the first entry against the release and try **Check for Updates…**
+from an older installed version. The public feed may be cached. Run
+`git pull --ff-only` to pick up the automation commit locally.
+
+### 9. Recover from a failed sync
+
+Inspect the failed step in GitHub Actions. If the signature asset is missing,
+verify the local DMG matches the published bytes and attach the corresponding
+`.dmg.sig` to the release. After correcting the problem, run the workflow on
+`main` to recheck the current **Latest** release.
 
 ```sh
-gh release view v1.2.2 \
-  --repo Andrescmm/anti-away \
-  --json url,tagName,isDraft,isPrerelease,assets
-
-curl -fIL \
-  https://github.com/Andrescmm/anti-away/releases/download/v1.2.2/AntiAway-1.2.2.dmg
+gh workflow run sparkle.yml --ref main
 ```
 
-The URL must eventually return HTTP 200 after GitHub's redirect.
-
-### 9. Activate the update by publishing the appcast
-
-Only after the release asset is publicly downloadable:
-
-```sh
-git add appcast.xml
-git commit -m "Publish AntiAway 1.2.2 update"
-git push origin main
-```
-
-Verify the public feed:
-
-```sh
-curl -fsSL \
-  'https://raw.githubusercontent.com/Andrescmm/anti-away/main/appcast.xml?release=1.2.2' \
-  | grep -E '1.2.2|sparkle:version|enclosure|edSignature'
-```
-
-Publishing the appcast is the activation point. Existing installations can
-discover the update as soon as the new entry is publicly served.
-
-The order is critical:
-
-```text
-GitHub Release first → appcast.xml second
-```
-
-Publishing the appcast first would advertise an update whose download URL may
-still return 404.
+The website runs independently and can update even when the Sparkle checks
+fail. Confirm both channels before announcing the release.
 
 ### 10. Verify the automatic landing update
 
@@ -366,16 +343,14 @@ Every release uses three independent protections:
 3. **Apple notarization** — confirms that Apple processed and accepted the
    submitted app and DMG.
 
-If the DMG changes after the appcast is generated, its length and EdDSA
-signature become invalid. Regenerate the appcast whenever the release artifact
-changes.
+Any change to the DMG invalidates its EdDSA signature. Sign the final stapled
+bytes before uploading.
 
 ## Failure and recovery rules
 
 - If notarization fails, inspect the submission log and do not publish the
   artifact.
-- If the GitHub Release upload fails, do not commit the new appcast.
-- If the DMG changes, regenerate the appcast before publication.
+- If an upload fails, inspect the draft and verify both assets before publishing.
 - Never replace a published DMG silently. Publish a new version and build
   number instead.
 - Keep old GitHub Release assets and appcast entries available so older clients
@@ -391,16 +366,13 @@ changes.
 [ ] Implement and test changes
 [ ] Increment MARKETING_VERSION
 [ ] Increment CURRENT_PROJECT_VERSION
-[ ] Commit and push source
+[ ] Commit and push source and release notes
 [ ] Create Developer ID archive
 [ ] Export signed app
 [ ] Notarize and staple app
 [ ] Create, notarize, and staple DMG
-[ ] Write release notes
-[ ] Generate signed appcast
-[ ] Create GitHub Release and upload DMG
-[ ] Verify public DMG URL
-[ ] Commit and push appcast.xml
+[ ] Run scripts/publish_release.sh X.Y.Z to sign and publish the DMG and signature
+[ ] Check the Sync Sparkle run and verify the public appcast
 [ ] Verify the landing version and compare the public download with the notarized DMG
 [ ] Test Check for Updates from an older installed version
 ```
