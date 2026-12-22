@@ -6,6 +6,23 @@
         <description>Signed update feed for AntiAway.</description>
         <language>en</language>
         <item>
+            <title>1.2.4</title>
+            <pubDate>Mon, 21 Dec 2026 23:16:20 -0500</pubDate>
+            <link>https://github.com/Andrescmm/anti-away</link>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>1.2.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# AntiAway 1.2.4
+
+## Settings stays in front
+
+- Open Settings from the menu bar to bring AntiAway to the front.
+- Keep Settings visible while switching tabs, apps, and desktops.
+- During an update, Settings steps aside so you can see Sparkle’s dialogs.
+]]></description>
+            <enclosure url="https://github.com/Andrescmm/anti-away/releases/download/v1.2.4/AntiAway-1.2.4.dmg" length="2981244" type="application/octet-stream" sparkle:edSignature="P2F2vZZ/DIzxtji7BpeUwd9Pzej9vzcvTY3tna2nz9UTQic87oq4uPc6kJj9yJrOaIkpYiD1dMXAEaZiIP5hDg=="/>
+        </item>
+        <item>
             <title>1.2.3</title>
             <pubDate>Mon, 21 Dec 2026 23:05:44 -0500</pubDate>
             <link>https://github.com/Andrescmm/anti-away</link>
