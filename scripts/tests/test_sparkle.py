@@ -37,6 +37,9 @@ def asset(suffix, data):
 
 class SparkleTests(unittest.TestCase):
     def setUp(self):
+        env = patch.dict(sparkle.os.environ, GH_TOKEN="")
+        env.start()
+        self.addCleanup(env.stop)
         self.release = dict(tag_name="v1.2.5", draft=False, prerelease=False,
                             published_at="2026-12-22T00:00:00Z",
                             assets=[asset("", b"dmg"), asset(".sig", SIG.encode())])
@@ -70,6 +73,14 @@ class SparkleTests(unittest.TestCase):
         for change in [dict(draft=True), dict(prerelease=True), dict(tag_name="v1.2.5-beta")]:
             with self.assertRaises(ValueError):
                 sparkle.latest_version({**self.release, **change})
+
+    def test_runner_uses_temporary_token_only_for_release_metadata(self):
+        sparkle.os.environ["GH_TOKEN"] = "temporary"
+        with patch.object(sparkle.subprocess, "check_output", return_value=json.dumps(self.release)) as gh:
+            self.assertEqual(sparkle.latest_release("v1.2.5"), self.release)
+            self.assertEqual(gh.call_args.args[0][:2], ["gh", "api"])
+            self.assertEqual(gh.call_args.kwargs["env"]["GH_TOKEN"], "temporary")
+            self.assertNotIn("GH_TOKEN", sparkle.os.environ)
 
     def test_does_not_silently_sync_an_older_latest_release(self):
         with patch.object(sparkle, "fetch", return_value=json.dumps(self.release)), \

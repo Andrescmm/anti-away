@@ -141,11 +141,19 @@ def prepare(xml, version, dmg, signature, published):
 
 
 def latest_release(expected):
-    api = f"https://api.github.com/repos/{REPO}/releases/latest"
+    api = f"repos/{REPO}/releases/latest"
+    # Shared runners can exhaust the unauthenticated GitHub API quota.
+    # Only gh needs a token. Download and verify assets as a public client.
+    token = os.environ.pop("GH_TOKEN", None)
     for attempt in range(4):
         if attempt:
             time.sleep(15)
-        release = json.loads(fetch(api, 2_000_000))
+        if token:
+            raw = subprocess.check_output(["gh", "api", api],
+                                          env={**os.environ, "GH_TOKEN": token})
+        else:
+            raw = fetch("https://api.github.com/" + api, 2_000_000)
+        release = json.loads(raw)
         if not expected or release["tag_name"] == expected:
             return release
     raise ValueError("Published tag is not GitHub Latest. Check the release before retrying.")

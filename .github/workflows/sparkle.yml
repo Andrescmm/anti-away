@@ -27,6 +27,7 @@ jobs:
         run: python3 -B -m unittest discover -s scripts/tests -v
       - name: Verify the latest stable release and prepare the feed
         env:
+          GH_TOKEN: ${{ github.token }}
           SPARKLE_RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: python3 scripts/sparkle.py --sync
       - name: Publish only a changed feed
