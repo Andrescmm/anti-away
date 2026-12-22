@@ -6,6 +6,7 @@ import Sparkle
 @MainActor
 final class UpdateService: ObservableObject {
     @Published private(set) var canCheckForUpdates = false
+    @Published private(set) var updateSessionInProgress = false
 
     private let updaterController: SPUStandardUpdaterController
 
@@ -19,6 +20,10 @@ final class UpdateService: ObservableObject {
         updaterController.updater
             .publisher(for: \.canCheckForUpdates)
             .assign(to: &$canCheckForUpdates)
+
+        updaterController.updater
+            .publisher(for: \.sessionInProgress)
+            .assign(to: &$updateSessionInProgress)
     }
 
     var automaticallyChecksForUpdates: Bool {

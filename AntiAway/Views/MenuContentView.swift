@@ -342,6 +342,7 @@ struct MenuContentView: View {
     private var footer: some View {
         HStack {
             Button {
+                NSApp.activate()
                 openSettings()
             } label: {
                 Label("Settings", systemImage: "gearshape")

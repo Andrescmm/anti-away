@@ -117,11 +117,63 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 460, height: 560)
         .padding()
+        .background(SettingsWindowConfiguration(isUpdating: updateService.updateSessionInProgress))
     }
 
     private var installedVersion: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
         return "\(version) (\(build))"
+    }
+}
+
+// Access only the Settings window, even when the menu bar panel is key.
+struct SettingsWindowConfiguration: NSViewRepresentable {
+    let isUpdating: Bool
+
+    func makeNSView(context: Context) -> WindowAnchor {
+        WindowAnchor()
+    }
+
+    func updateNSView(_ view: WindowAnchor, context: Context) {
+        view.isUpdating = isUpdating
+    }
+
+    final class WindowAnchor: NSView {
+        var isUpdating = false {
+            didSet {
+                if oldValue != isUpdating { updateLevel() }
+            }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSWindow.didUpdateNotification, object: nil)
+            guard let window else { return }
+            // SwiftUI can reset the scene's Space behavior after attaching the view.
+            center.addObserver(self, selector: #selector(windowDidUpdate(_:)),
+                               name: NSWindow.didUpdateNotification, object: window)
+            configureSpaces()
+            window.hidesOnDeactivate = false
+            updateLevel()
+        }
+
+        @objc private func windowDidUpdate(_ notification: Notification) {
+            configureSpaces()
+        }
+
+        private func configureSpaces() {
+            let spaces: NSWindow.CollectionBehavior = [
+                .canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary
+            ]
+            guard let window, window.collectionBehavior != spaces else { return }
+            window.collectionBehavior = spaces
+        }
+
+        private func updateLevel() {
+            // Let Sparkle display its own windows above Settings.
+            window?.level = isUpdating ? .normal : .floating
+        }
     }
 }

@@ -367,6 +367,34 @@ final class DailyScheduleTests: XCTestCase {
     }
 }
 
+final class SettingsWindowTests: XCTestCase {
+    @MainActor
+    func testSettingsFloatsAcrossSpacesAndYieldsToUpdates() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 560),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let anchor = SettingsWindowConfiguration.WindowAnchor()
+        window.contentView = anchor
+
+        XCTAssertEqual(window.level, .floating)
+        XCTAssertFalse(window.hidesOnDeactivate)
+        // SwiftUI can apply its default Settings behavior after the first layout.
+        window.collectionBehavior = [.auxiliary, .fullScreenNone]
+        NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: window)
+        XCTAssertTrue(window.collectionBehavior.contains(.canJoinAllSpaces))
+        XCTAssertTrue(window.collectionBehavior.contains(.canJoinAllApplications))
+        XCTAssertTrue(window.collectionBehavior.contains(.fullScreenAuxiliary))
+
+        anchor.isUpdating = true
+        XCTAssertEqual(window.level, .normal)
+        anchor.isUpdating = false
+        XCTAssertEqual(window.level, .floating)
+    }
+}
+
 final class UpdateConfigurationTests: XCTestCase {
     func testBundledUpdateConfigurationUsesHTTPSAndSignedArchives() throws {
         let info = try XCTUnwrap(Bundle.main.infoDictionary)
