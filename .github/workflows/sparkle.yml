@@ -1,0 +1,43 @@
+name: Sync Sparkle
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sparkle-appcast
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: >-
+      github.repository == 'Andrescmm/anti-away' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft))
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - name: Read the publisher and current feed from main
+        run: git clone --depth 1 --branch main https://github.com/Andrescmm/anti-away.git .
+      - name: Test feed updates
+        run: python3 -B -m unittest discover -s scripts/tests -v
+      - name: Verify the latest stable release and prepare the feed
+        env:
+          SPARKLE_RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python3 scripts/sparkle.py --sync
+      - name: Publish only a changed feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- appcast.xml; then
+            echo "Sparkle already matches the latest stable release."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Sync Sparkle with the latest AntiAway release" -- appcast.xml
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:main
