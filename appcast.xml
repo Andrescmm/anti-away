@@ -6,6 +6,24 @@
         <description>Signed update feed for AntiAway.</description>
         <language>en</language>
         <item>
+            <title>1.2.3</title>
+            <pubDate>Mon, 21 Dec 2026 23:05:44 -0500</pubDate>
+            <link>https://github.com/Andrescmm/anti-away</link>
+            <sparkle:version>9</sparkle:version>
+            <sparkle:shortVersionString>1.2.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[# AntiAway 1.2.3
+
+## What’s fixed
+
+- Fixed a crash that could close AntiAway around midnight, leaving the menu bar icon missing in the morning.
+- AntiAway now handles background notifications safely so it can recheck your daily schedule when your Mac wakes.
+
+Your existing schedule and launch-at-login settings are preserved.
+]]></description>
+            <enclosure url="https://github.com/Andrescmm/anti-away/releases/download/v1.2.3/AntiAway-1.2.3.dmg" length="2972324" type="application/octet-stream" sparkle:edSignature="4S8luiAJ9AQkEx2aZv8SywKbkLtvuJoBykZ3YJhYC4V75k0dp4VhWszWD/8VQZ4okzLUZixT44q4RMeJQEEUCw=="/>
+        </item>
+        <item>
             <title>1.2.2</title>
             <pubDate>Wed, 16 Dec 2026 19:29:24 -0500</pubDate>
             <link>https://github.com/Andrescmm/anti-away</link>
