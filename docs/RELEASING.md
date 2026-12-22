@@ -29,7 +29,7 @@ The two repositories have different responsibilities:
 | Repository | Responsibility |
 | --- | --- |
 | `Andrescmm/anti-away` | Swift source, Sparkle feed, release scripts, and GitHub Releases |
-| `Andrescmm/anti-away-landing` | Public website and a copy of the latest DMG for new installations |
+| `Andrescmm/anti-away-landing` | Public website and automatic synchronization of the latest stable macOS DMG |
 
 New users download the app from the landing page. Existing installations use
 Sparkle and the GitHub Release asset.
@@ -299,39 +299,29 @@ GitHub Release first → appcast.xml second
 Publishing the appcast first would advertise an update whose download URL may
 still return 404.
 
-### 10. Update the landing repository
+### 10. Verify the automatic landing update
 
-The landing is a separate repository at:
+Every five minutes, the website checks the stable release marked **Latest**
+on GitHub. Use a tag of the form `vX.Y.Z` and upload the notarized DMG as
+`AntiAway-X.Y.Z.dmg`. The website syncs independently of the Sparkle feed.
 
-```text
-/Users/andres/Documents/anti-away-landing
-```
+The server checks the asset URL, size and SHA-256 digest against GitHub's
+metadata before switching the download and both language labels together.
+If a check fails, the previous download stays available until a sync succeeds.
+Routine app releases require no landing repository changes or redeployment.
 
-Copy the exact notarized DMG without renaming the public route:
-
-```sh
-cp \
-  /Users/andres/Documents/anti-away/build/AntiAway-1.2.2.dmg \
-  /Users/andres/Documents/anti-away-landing/public/downloads/AntiAway.dmg
-```
-
-Update both English and Spanish version labels in `app/page.tsx`, then verify
-that the two DMGs are identical:
+After the next sync, set `version` to the release being verified and run
+these checks from the app repository.
 
 ```sh
-shasum -a 256 \
-  /Users/andres/Documents/anti-away/build/AntiAway-1.2.2.dmg \
-  /Users/andres/Documents/anti-away-landing/public/downloads/AntiAway.dmg
-```
-
-Run the landing tests and publish it:
-
-```sh
-cd /Users/andres/Documents/anti-away-landing
-npm test
-git add app/page.tsx public/downloads/AntiAway.dmg
-git commit -m "Publish AntiAway 1.2.2 download"
-git push origin main
+(
+  set -e
+  version=1.2.4
+  site=https://antiaway.fizz.software
+  curl -fsSL "$site/" | grep -F "Version $version · Universal app" >/dev/null
+  curl -fsSL "$site/downloads/AntiAway.dmg" -o "build/landing-$version.dmg"
+  cmp "build/AntiAway-$version.dmg" "build/landing-$version.dmg"
+)
 ```
 
 ## How an installed app updates
@@ -411,9 +401,6 @@ changes.
 [ ] Create GitHub Release and upload DMG
 [ ] Verify public DMG URL
 [ ] Commit and push appcast.xml
-[ ] Replace landing DMG
-[ ] Update landing version text
-[ ] Run landing tests
-[ ] Commit and push landing
+[ ] Verify the landing version and compare the public download with the notarized DMG
 [ ] Test Check for Updates from an older installed version
 ```
